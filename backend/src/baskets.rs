@@ -1,0 +1,167 @@
+use chrono::Utc;
+use rusqlite::{params, Connection, Result};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Basket {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub parent_id: Option<String>,
+    pub position: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+pub fn create(
+    conn: &Connection,
+    name: &str,
+    description: Option<&str>,
+    color: Option<&str>,
+    icon: Option<&str>,
+    parent_id: Option<&str>,
+    position: i64,
+) -> Result<Basket> {
+    let now = Utc::now().to_rfc3339();
+    let basket = Basket {
+        id: Uuid::new_v4().to_string(),
+        name: name.to_string(),
+        description: description.map(str::to_string),
+        color: color.map(str::to_string),
+        icon: icon.map(str::to_string),
+        parent_id: parent_id.map(str::to_string),
+        position,
+        created_at: now.clone(),
+        updated_at: now,
+    };
+
+    conn.execute(
+        "INSERT INTO baskets (id, name, description, color, icon, parent_id, position, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            basket.id,
+            basket.name,
+            basket.description,
+            basket.color,
+            basket.icon,
+            basket.parent_id,
+            basket.position,
+            basket.created_at,
+            basket.updated_at
+        ],
+    )?;
+
+    Ok(basket)
+}
+
+pub fn list(conn: &Connection) -> Result<Vec<Basket>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, description, color, icon, parent_id, position, created_at, updated_at
+         FROM baskets
+         ORDER BY created_at DESC",
+    )?;
+
+    let baskets = stmt
+        .query_map([], |row| {
+            Ok(Basket {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                color: row.get(3)?,
+                icon: row.get(4)?,
+                parent_id: row.get(5)?,
+                position: row.get(6)?,
+                created_at: row.get(7)?,
+                updated_at: row.get(8)?,
+            })
+        })?
+        .collect::<Result<Vec<_>>>()?;
+
+    Ok(baskets)
+}
+
+pub fn get(conn: &Connection, id: &str) -> Result<Option<Basket>> {
+    conn.query_row(
+        "SELECT id, name, description, color, icon, parent_id, position, created_at, updated_at
+         FROM baskets WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok(Basket {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                color: row.get(3)?,
+                icon: row.get(4)?,
+                parent_id: row.get(5)?,
+                position: row.get(6)?,
+                created_at: row.get(7)?,
+                updated_at: row.get(8)?,
+            })
+        },
+    )
+    .map(Some)
+    .or_else(|err| {
+        if matches!(err, rusqlite::Error::QueryReturnedNoRows) {
+            Ok(None)
+        } else {
+            Err(err)
+        }
+    })
+}
+
+pub fn update(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    description: Option<&str>,
+    color: Option<&str>,
+    icon: Option<&str>,
+    parent_id: Option<&str>,
+    position: i64,
+) -> Result<bool> {
+    let updated_at = Utc::now().to_rfc3339();
+    let changed = conn.execute(
+        "UPDATE baskets
+         SET name = ?1, description = ?2, color = ?3, icon = ?4, parent_id = ?5, position = ?6, updated_at = ?7
+         WHERE id = ?8",
+        params![
+            name,
+            description,
+            color,
+            icon,
+            parent_id,
+            position,
+            updated_at,
+            id
+        ],
+    )?;
+    Ok(changed > 0)
+}
+
+pub fn delete(conn: &Connection, id: &str) -> Result<bool> {
+    let changed = conn.execute("DELETE FROM baskets WHERE id = ?1", params![id])?;
+    Ok(changed > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    #[test]
+    fn basket_crud_round_trip() {
+        let conn = Connection::open_in_memory().unwrap();
+        db::init(&conn).unwrap();
+
+        let basket = create(&conn, "Work", None, None, None, None, 0).unwrap();
+        assert_eq!(list(&conn).unwrap().len(), 1);
+        assert_eq!(get(&conn, &basket.id).unwrap().unwrap().name, "Work");
+        assert!(update(&conn, &basket.id, "Home", None, None, None, None, 1).unwrap());
+        assert_eq!(get(&conn, &basket.id).unwrap().unwrap().name, "Home");
+        assert!(delete(&conn, &basket.id).unwrap());
+        assert!(get(&conn, &basket.id).unwrap().is_none());
+    }
+}
