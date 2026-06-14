@@ -1,0 +1,73 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #f4f1ea;
+  background: #0d1117;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at top, #1f2937, #0d1117 55%);
+}
+
+.app {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.panel {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  padding: 1rem;
+  backdrop-filter: blur(16px);
+}
+
+.stack {
+  display: grid;
+  gap: 0.5rem;
+}
+
+input,
+textarea,
+button {
+  font: inherit;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #111827;
+  color: inherit;
+  padding: 0.75rem 0.9rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+.list {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.basket,
+.note {
+  text-align: left;
+  border-radius: 14px;
+  padding: 0.8rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.basket.active {
+  outline: 2px solid #60a5fa;
+}
+
+textarea {
+  min-height: 100px;
+  resize: vertical;
+}

@@ -1,7 +1,7 @@
 use rusqlite::{Connection, Result};
 use std::path::Path;
 
-const DEFAULT_DB_PATH: &str = "data/notes.db";
+const DEFAULT_DB_PATH: &str = "../data/notes.db";
 
 pub fn open_database() -> Result<Connection> {
     let conn = Connection::open(DEFAULT_DB_PATH)?;

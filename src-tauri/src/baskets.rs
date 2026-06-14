@@ -16,6 +16,29 @@ pub struct Basket {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BasketInput {
+    pub name: String,
+    pub description: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub parent_id: Option<String>,
+    pub position: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BasketUpdate {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub parent_id: Option<String>,
+    pub position: i64,
+}
+
 pub fn create(
     conn: &Connection,
     name: &str,
@@ -144,6 +167,61 @@ pub fn update(
 pub fn delete(conn: &Connection, id: &str) -> Result<bool> {
     let changed = conn.execute("DELETE FROM baskets WHERE id = ?1", params![id])?;
     Ok(changed > 0)
+}
+
+pub fn create_from_input(conn: &Connection, input: BasketInput) -> Result<Basket> {
+    create(
+        conn,
+        &input.name,
+        input.description.as_deref(),
+        input.color.as_deref(),
+        input.icon.as_deref(),
+        input.parent_id.as_deref(),
+        input.position,
+    )
+}
+
+pub fn update_from_input(conn: &Connection, input: BasketUpdate) -> Result<bool> {
+    update(
+        conn,
+        &input.id,
+        &input.name,
+        input.description.as_deref(),
+        input.color.as_deref(),
+        input.icon.as_deref(),
+        input.parent_id.as_deref(),
+        input.position,
+    )
+}
+
+#[tauri::command]
+pub fn create_basket(input: BasketInput) -> Result<Basket, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    create_from_input(&conn, input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_baskets() -> Result<Vec<Basket>, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    list(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_basket(id: String) -> Result<Option<Basket>, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    get(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_basket(input: BasketUpdate) -> Result<bool, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    update_from_input(&conn, input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_basket(id: String) -> Result<bool, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    delete(&conn, &id).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

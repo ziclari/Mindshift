@@ -19,6 +19,35 @@ pub struct Note {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteInput {
+    pub title: String,
+    pub content: String,
+    pub basket_id: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub position: i64,
+    pub is_archived: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteUpdate {
+    pub id: String,
+    pub title: String,
+    pub content: String,
+    pub basket_id: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub position: i64,
+    pub is_archived: bool,
+}
+
 pub fn create(
     conn: &Connection,
     title: &str,
@@ -169,6 +198,67 @@ pub fn update(
 pub fn delete(conn: &Connection, id: &str) -> Result<bool> {
     let changed = conn.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
     Ok(changed > 0)
+}
+
+pub fn create_from_input(conn: &Connection, input: NoteInput) -> Result<Note> {
+    create(
+        conn,
+        &input.title,
+        &input.content,
+        input.basket_id.as_deref(),
+        input.x,
+        input.y,
+        input.width,
+        input.height,
+        input.position,
+        input.is_archived,
+    )
+}
+
+pub fn update_from_input(conn: &Connection, input: NoteUpdate) -> Result<bool> {
+    update(
+        conn,
+        &input.id,
+        &input.title,
+        &input.content,
+        input.basket_id.as_deref(),
+        input.x,
+        input.y,
+        input.width,
+        input.height,
+        input.position,
+        input.is_archived,
+    )
+}
+
+#[tauri::command]
+pub fn create_note(input: NoteInput) -> Result<Note, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    create_from_input(&conn, input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_notes(basket_id: String) -> Result<Vec<Note>, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    list(&conn, &basket_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_note(id: String) -> Result<Option<Note>, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    get(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn update_note(input: NoteUpdate) -> Result<bool, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    update_from_input(&conn, input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_note(id: String) -> Result<bool, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    delete(&conn, &id).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
