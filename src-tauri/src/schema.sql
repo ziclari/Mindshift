@@ -8,6 +8,10 @@ CREATE TABLE IF NOT EXISTS baskets (
   icon TEXT,
   parent_id TEXT,
   position INTEGER NOT NULL DEFAULT 0,
+  x REAL NOT NULL DEFAULT 32,
+  y REAL NOT NULL DEFAULT 32,
+  width REAL NOT NULL DEFAULT 280,
+  height REAL NOT NULL DEFAULT 120,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
 

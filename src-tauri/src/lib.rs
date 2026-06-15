@@ -14,8 +14,10 @@ pub fn run() {
             baskets::delete_basket,
             notes::create_note,
             notes::list_notes,
+            notes::list_all_notes,
             notes::get_note,
             notes::update_note,
+            notes::move_note_command,
             notes::delete_note,
         ])
         .run(tauri::generate_context!())

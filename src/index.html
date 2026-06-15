@@ -8,25 +8,24 @@
     <script type="module" src="/main.js" defer></script>
   </head>
   <body>
-    <main class="app">
-      <section class="panel">
+    <main class="shell">
+      <aside class="sidebar">
         <h1>MindShift</h1>
         <form id="basket-form" class="stack">
           <input id="basket-name" placeholder="New basket" />
           <button type="submit">Create basket</button>
         </form>
-        <div id="basket-list" class="list"></div>
-      </section>
-
-      <section class="panel">
-        <h2>Notes</h2>
         <form id="note-form" class="stack">
           <input id="note-title" placeholder="Note title" />
           <textarea id="note-content" placeholder="Note content"></textarea>
           <button type="submit">Create note</button>
         </form>
-        <p id="empty-state">Pick a basket to see notes.</p>
-        <div id="note-list" class="list"></div>
+        <p class="hint">Drag notes into baskets. Drag baskets into other baskets.</p>
+      </aside>
+      <section class="board-wrap">
+        <div id="board" class="board">
+          <div id="grid" class="grid"></div>
+        </div>
       </section>
     </main>
   </body>
