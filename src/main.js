@@ -7,16 +7,26 @@ const noteTitle = document.querySelector("#note-title");
 const noteContent = document.querySelector("#note-content");
 const board = document.querySelector("#board");
 const grid = document.querySelector("#grid");
+const breadcrumb = document.querySelector("#breadcrumb");
+const backButton = document.querySelector("#back-button");
+const viewTitle = document.querySelector("#view-title");
 
 const state = {
+  currentBasketId: null,
+  currentPath: [],
   baskets: [],
   notes: [],
   activeDrag: null,
-  raf: 0
+  raf: 0,
+  clickBlockUntil: 0
 };
 
-function uidFallback() {
-  return Math.random().toString(36).slice(2);
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 function toBoardPoint(event) {
@@ -25,6 +35,16 @@ function toBoardPoint(event) {
     x: event.clientX - rect.left + board.scrollLeft,
     y: event.clientY - rect.top + board.scrollTop
   };
+}
+
+function currentParentLabel() {
+  return state.currentPath.at(-1)?.name ?? "Home";
+}
+
+function itemOwnerLabel(item) {
+  return item.kind === "basket"
+    ? (item.parentId ? `in ${currentParentLabel()}` : "in Home")
+    : (state.currentBasketId ? `in ${currentParentLabel()}` : "in Home");
 }
 
 function hitBasket(point, ignoreId) {
@@ -41,19 +61,55 @@ function bringToFront(list, id) {
   item.position = max + 1;
 }
 
+async function loadPath() {
+  const path = [];
+  let id = state.currentBasketId;
+  while (id) {
+    const basket = await invoke("get_basket", { id });
+    if (!basket) break;
+    path.unshift({ id: basket.id, name: basket.name });
+    id = basket.parentId ?? null;
+  }
+  state.currentPath = path;
+}
+
 async function refresh() {
+  await loadPath();
   const [baskets, notes] = await Promise.all([
-    invoke("list_baskets"),
-    invoke("list_all_notes")
+    invoke("list_baskets_in_parent", { parentId: state.currentBasketId }),
+    invoke("list_notes_in_basket", { basketId: state.currentBasketId })
   ]);
   state.baskets = baskets;
   state.notes = notes;
   render();
 }
 
+function renderBreadcrumb() {
+  const crumbs = [{ id: null, name: "Home" }, ...state.currentPath];
+  breadcrumb.innerHTML = crumbs
+    .map((crumb, index) => {
+      const active = index === crumbs.length - 1;
+      return `<button class="crumb ${active ? "active" : ""}" data-id="${crumb.id ?? ""}" ${crumb.id === null ? 'data-home-drop="1"' : ""}>${escapeHtml(crumb.name)}</button>`;
+    })
+    .join('<span class="crumb-sep">/</span>');
+
+  breadcrumb.querySelectorAll(".crumb").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (Date.now() < state.clickBlockUntil) return;
+      const id = button.dataset.id || null;
+      state.currentBasketId = id;
+      await refresh();
+    });
+  });
+
+}
+
 function render() {
-  grid.style.width = `${Math.max(1800, board.clientWidth + 500)}px`;
-  grid.style.height = `${Math.max(1400, board.clientHeight + 500)}px`;
+  viewTitle.textContent = state.currentPath.at(-1)?.name ?? "Home";
+  renderBreadcrumb();
+
+  grid.style.width = `${Math.max(1200, board.clientWidth + 300)}px`;
+  grid.style.height = `${Math.max(900, board.clientHeight + 300)}px`;
 
   const items = [
     ...state.baskets.map((basket) => ({
@@ -65,7 +121,7 @@ function render() {
       height: basket.height,
       position: basket.position,
       title: basket.name,
-      sub: basket.parentId ? `child of ${basket.parentId}` : "basket"
+      sub: basket.parentId ? `child basket` : "basket"
     })),
     ...state.notes.map((note) => ({
       kind: "note",
@@ -76,7 +132,7 @@ function render() {
       height: note.height,
       position: note.position,
       title: note.title,
-      sub: note.basketId ? `in basket` : "loose"
+      sub: state.currentBasketId ? `in ${currentParentLabel()}` : "in Home"
     }))
   ].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
@@ -86,10 +142,11 @@ function render() {
       return `
         <article class="${cls}" data-kind="${item.kind}" data-id="${item.id}" style="left:${item.x}px;top:${item.y}px;width:${item.width}px;height:${item.height}px;z-index:${100 + (item.position ?? 0)}">
           <header class="node-head">
-            <strong>${item.title}</strong>
+            <strong>${escapeHtml(item.title)}</strong>
             <span>${item.kind}</span>
           </header>
-          <div class="node-body">${item.sub}</div>
+          <div class="node-body">${escapeHtml(item.sub)}</div>
+          ${item.kind === "basket" ? '<footer class="node-foot">Click to open</footer>' : ""}
         </article>
       `;
     })
@@ -97,6 +154,7 @@ function render() {
 
   grid.querySelectorAll(".node").forEach((node) => {
     node.addEventListener("pointerdown", startDrag);
+    node.addEventListener("click", onNodeClick);
   });
 }
 
@@ -125,8 +183,7 @@ function startDrag(event) {
     pointerId: event.pointerId,
     offsetX: point.x - item.x,
     offsetY: point.y - item.y,
-    width: item.width,
-    height: item.height
+    moved: false
   };
 
   bringToFront(kind === "basket" ? state.baskets : state.notes, id);
@@ -144,9 +201,47 @@ function onDragMove(event) {
     : state.notes.find((entry) => entry.id === drag.id);
 
   if (!item) return;
-  item.x = point.x - drag.offsetX;
-  item.y = point.y - drag.offsetY;
+  const nextX = point.x - drag.offsetX;
+  const nextY = point.y - drag.offsetY;
+  drag.moved = drag.moved || Math.abs(nextX - item.x) + Math.abs(nextY - item.y) > 4;
+  item.x = nextX;
+  item.y = nextY;
   scheduleRender();
+}
+
+async function reparentTo(drag, parentId) {
+  if (drag.kind === "note") {
+    const item = state.notes.find((entry) => entry.id === drag.id);
+    if (!item) return;
+    await invoke("move_note_command", {
+      input: {
+        id: drag.id,
+        x: item.x,
+        y: item.y,
+        basketId: parentId,
+        position: item.position ?? 0
+      }
+    });
+    return;
+  }
+
+  const item = state.baskets.find((entry) => entry.id === drag.id);
+  if (!item) return;
+  await invoke("update_basket", {
+    input: {
+      id: drag.id,
+      name: item.name,
+      description: item.description ?? null,
+      color: item.color ?? null,
+      icon: item.icon ?? null,
+      parentId,
+      position: item.position ?? 0,
+      x: item.x,
+      y: item.y,
+      width: item.width,
+      height: item.height
+    }
+  });
 }
 
 async function endDrag(event) {
@@ -155,60 +250,56 @@ async function endDrag(event) {
 
   window.removeEventListener("pointermove", onDragMove);
   state.activeDrag = null;
+  document.body.style.cursor = "";  
+  
+  if (drag.moved) {
+    state.clickBlockUntil = Date.now() + 150;
+  } 
 
   const item = drag.kind === "basket"
     ? state.baskets.find((entry) => entry.id === drag.id)
     : state.notes.find((entry) => entry.id === drag.id);
   if (!item) return;
 
-  const center = {
-    x: item.x + item.width / 2,
-    y: item.y + item.height / 2
-  };
+  if (!drag.moved) {
+    await refresh();
+    return;
+  } 
+
+  const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
   const target = hitBasket(center, drag.kind === "basket" ? drag.id : null);
-
-  if (drag.kind === "note") {
-    const payload = {
-      id: drag.id,
-      x: item.x,
-      y: item.y,
-      basketId: target ? target.id : item.basketId ?? null,
-      position: item.position ?? 0
-    };
-    await invoke("move_note_command", { input: payload });
-  } else {
-    const payload = {
-      id: drag.id,
-      name: item.name,
-      description: item.description ?? null,
-      color: item.color ?? null,
-      icon: item.icon ?? null,
-      parentId: target ? target.id : item.parentId ?? null,
-      position: item.position ?? 0,
-      x: item.x,
-      y: item.y,
-      width: item.width,
-      height: item.height
-    };
-    await invoke("update_basket", { input: payload });
-  }
-
+  const dropTarget = document.elementFromPoint(event.clientX, event.clientY);
+  const homeDrop = dropTarget?.closest?.('[data-home-drop="1"]');
+  await reparentTo(drag, homeDrop ? null : (target ? target.id : state.currentBasketId));
   await refresh();
 }
 
+function onNodeClick(event) {
+  if (Date.now() < state.clickBlockUntil) return;
+  const node = event.currentTarget;
+  if (node.dataset.kind !== "basket") return;
+  state.currentBasketId = node.dataset.id;
+  refresh().catch(console.error);
+}
+
+backButton.addEventListener("click", async () => {
+  if (!state.currentPath.length) return;
+  state.currentBasketId = state.currentPath.at(-2)?.id ?? null;
+  await refresh();
+});
+
 basketForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const count = state.baskets.length;
   await invoke("create_basket", {
     input: {
       name: basketName.value.trim(),
       description: null,
       color: null,
       icon: null,
-      parentId: null,
-      position: count,
-      x: 80 + count * 24,
-      y: 80 + count * 24,
+      parentId: state.currentBasketId,
+      position: state.baskets.length,
+      x: 80 + state.baskets.length * 24,
+      y: 80 + state.baskets.length * 24,
       width: 280,
       height: 120
     }
@@ -219,17 +310,16 @@ basketForm.addEventListener("submit", async (event) => {
 
 noteForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const count = state.notes.length;
   await invoke("create_note", {
     input: {
       title: noteTitle.value.trim(),
       content: noteContent.value.trim(),
-      basketId: state.baskets[0]?.id ?? null,
-      x: 180 + count * 18,
-      y: 180 + count * 18,
+      basketId: state.currentBasketId,
+      x: 180 + state.notes.length * 18,
+      y: 180 + state.notes.length * 18,
       width: 280,
       height: 180,
-      position: count,
+      position: state.notes.length,
       isArchived: false
     }
   });

@@ -9,11 +9,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             baskets::create_basket,
             baskets::list_baskets,
+            baskets::list_baskets_in_parent,
             baskets::get_basket,
             baskets::update_basket,
             baskets::delete_basket,
             notes::create_note,
             notes::list_notes,
+            notes::list_notes_in_basket,
             notes::list_all_notes,
             notes::get_note,
             notes::update_note,

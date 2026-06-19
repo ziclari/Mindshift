@@ -58,6 +58,7 @@ body {
   margin: 0;
   min-height: 100vh;
   overflow: hidden;
+  cursor: default;
   background:
     radial-gradient(circle at top left, rgba(99, 102, 241, 0.25), transparent 30%),
     radial-gradient(circle at bottom right, rgba(16, 185, 129, 0.16), transparent 35%),
@@ -83,6 +84,36 @@ body {
 .stack {
   display: grid;
   gap: 0.6rem;
+}
+
+.navbar {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.crumb,
+#back-button {
+  padding: 0.55rem 0.75rem;
+  border-radius: 999px;
+}
+
+.crumb {
+  font-size: 0.85rem;
+}
+
+.crumb.active {
+  background: rgba(99, 102, 241, 0.25);
+}
+
+.crumb-sep {
+  color: rgba(244, 241, 234, 0.45);
 }
 
 input,
@@ -114,6 +145,11 @@ textarea {
 .board-wrap {
   position: relative;
   overflow: auto;
+}
+
+.board-header {
+  padding: 0.75rem 1rem 0;
+  color: rgba(244, 241, 234, 0.9);
 }
 
 .board {
@@ -174,4 +210,12 @@ textarea {
 .node-body {
   color: rgba(244, 241, 234, 0.82);
   font-size: 0.92rem;
+}
+
+.node-foot {
+  margin-top: 0.75rem;
+  color: rgba(244, 241, 234, 0.5);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }

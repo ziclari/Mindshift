@@ -135,6 +135,65 @@ pub fn list(conn: &Connection) -> Result<Vec<Basket>> {
     Ok(baskets)
 }
 
+pub fn list_in_parent(conn: &Connection, parent_id: Option<&str>) -> Result<Vec<Basket>> {
+    if let Some(parent_id) = parent_id {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, color, icon, parent_id, position, x, y, width, height, created_at, updated_at
+             FROM baskets
+             WHERE parent_id = ?1
+             ORDER BY position ASC, created_at DESC",
+        )?;
+        let baskets = stmt
+            .query_map(params![parent_id], |row| {
+                Ok(Basket {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    color: row.get(3)?,
+                    icon: row.get(4)?,
+                    parent_id: row.get(5)?,
+                    position: row.get(6)?,
+                    x: row.get(7)?,
+                    y: row.get(8)?,
+                    width: row.get(9)?,
+                    height: row.get(10)?,
+                    created_at: row.get(11)?,
+                    updated_at: row.get(12)?,
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+        return Ok(baskets);
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT id, name, description, color, icon, parent_id, position, x, y, width, height, created_at, updated_at
+         FROM baskets
+         WHERE parent_id IS NULL
+         ORDER BY position ASC, created_at DESC",
+    )?;
+
+    let baskets = stmt
+        .query_map([], |row| {
+            Ok(Basket {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                color: row.get(3)?,
+                icon: row.get(4)?,
+                parent_id: row.get(5)?,
+                position: row.get(6)?,
+                x: row.get(7)?,
+                y: row.get(8)?,
+                width: row.get(9)?,
+                height: row.get(10)?,
+                created_at: row.get(11)?,
+                updated_at: row.get(12)?,
+            })
+        })?
+        .collect::<Result<Vec<_>>>()?;
+    Ok(baskets)
+}
+
 pub fn get(conn: &Connection, id: &str) -> Result<Option<Basket>> {
     conn.query_row(
         "SELECT id, name, description, color, icon, parent_id, position, x, y, width, height, created_at, updated_at
@@ -166,6 +225,26 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<Basket>> {
             Err(err)
         }
     })
+}
+
+pub fn descendants_include(conn: &Connection, ancestor_id: &str, candidate_parent_id: &str) -> Result<bool> {
+    if ancestor_id == candidate_parent_id {
+        return Ok(true);
+    }
+
+    let mut current = candidate_parent_id.to_string();
+    while let Some(parent) = get(conn, &current)? {
+        if let Some(next) = parent.parent_id.as_deref() {
+            if next == ancestor_id {
+                return Ok(true);
+            }
+            current = next.to_string();
+        } else {
+            break;
+        }
+    }
+
+    Ok(false)
 }
 
 pub fn update(
@@ -227,6 +306,11 @@ pub fn create_from_input(conn: &Connection, input: BasketInput) -> Result<Basket
 }
 
 pub fn update_from_input(conn: &Connection, input: BasketUpdate) -> Result<bool> {
+    if let Some(parent_id) = input.parent_id.as_deref() {
+        if descendants_include(conn, &input.id, parent_id)? {
+            return Ok(false);
+        }
+    }
     update(
         conn,
         &input.id,
@@ -253,6 +337,12 @@ pub fn create_basket(input: BasketInput) -> Result<Basket, String> {
 pub fn list_baskets() -> Result<Vec<Basket>, String> {
     let conn = crate::db::open_database().map_err(|e| e.to_string())?;
     list(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_baskets_in_parent(parent_id: Option<String>) -> Result<Vec<Basket>, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    list_in_parent(&conn, parent_id.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

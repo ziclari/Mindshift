@@ -139,6 +139,39 @@ pub fn list(conn: &Connection, basket_id: &str) -> Result<Vec<Note>> {
     Ok(notes)
 }
 
+pub fn list_in_basket(conn: &Connection, basket_id: Option<&str>) -> Result<Vec<Note>> {
+    if let Some(basket_id) = basket_id {
+        return list(conn, basket_id);
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT id, title, content, basket_id, x, y, width, height, position, is_archived, created_at, updated_at
+         FROM notes
+         WHERE basket_id IS NULL
+         ORDER BY position ASC, created_at ASC",
+    )?;
+
+    let notes = stmt
+        .query_map([], |row| {
+            Ok(Note {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                content: row.get(2)?,
+                basket_id: row.get(3)?,
+                x: row.get(4)?,
+                y: row.get(5)?,
+                width: row.get(6)?,
+                height: row.get(7)?,
+                position: row.get(8)?,
+                is_archived: row.get::<_, i64>(9)? != 0,
+                created_at: row.get(10)?,
+                updated_at: row.get(11)?,
+            })
+        })?
+        .collect::<Result<Vec<_>>>()?;
+    Ok(notes)
+}
+
 pub fn list_all(conn: &Connection) -> Result<Vec<Note>> {
     let mut stmt = conn.prepare(
         "SELECT id, title, content, basket_id, x, y, width, height, position, is_archived, created_at, updated_at
@@ -296,6 +329,12 @@ pub fn create_note(input: NoteInput) -> Result<Note, String> {
 pub fn list_notes(basket_id: String) -> Result<Vec<Note>, String> {
     let conn = crate::db::open_database().map_err(|e| e.to_string())?;
     list(&conn, &basket_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_notes_in_basket(basket_id: Option<String>) -> Result<Vec<Note>, String> {
+    let conn = crate::db::open_database().map_err(|e| e.to_string())?;
+    list_in_basket(&conn, basket_id.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

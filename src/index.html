@@ -11,6 +11,10 @@
     <main class="shell">
       <aside class="sidebar">
         <h1>MindShift</h1>
+        <div class="navbar">
+          <button id="back-button" type="button">Back</button>
+          <div id="breadcrumb" class="breadcrumb" aria-label="Basket path"></div>
+        </div>
         <form id="basket-form" class="stack">
           <input id="basket-name" placeholder="New basket" />
           <button type="submit">Create basket</button>
@@ -23,6 +27,9 @@
         <p class="hint">Drag notes into baskets. Drag baskets into other baskets.</p>
       </aside>
       <section class="board-wrap">
+        <header class="board-header">
+          <strong id="view-title">Home</strong>
+        </header>
         <div id="board" class="board">
           <div id="grid" class="grid"></div>
         </div>
